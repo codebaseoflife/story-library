@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Story library</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; style-src 'self' 'unsafe-inline'">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-title" content="Story library">
+<meta name="theme-color" content="#0d2c3a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="library.css">
+</head><body>
+<main>
+<h1>Story library</h1>
+<section id="install" hidden>
+  <h2>Put this on your Home Screen first</h2>
+  <p>Tap Share, then “Add to Home Screen”, and open it from its new icon. The Home Screen app keeps its own files, so anything you add here in Safari won’t show up there.</p>
+  <button id="here" class="quiet">Use it here anyway</button>
+</section>
+<div id="app" hidden>
+  <a id="open" class="main" href="bible/" hidden>Open the story bible</a>
+  <p id="empty" hidden>Nothing is on this phone yet. Save the packs to the Files app, then add them here. Start with the text pack.</p>
+  <label class="main second" id="add"><input type="file" multiple>Add packs</label>
+  <ul id="progress" aria-live="polite"></ul>
+  <section id="have" hidden>
+    <h2>On this phone</h2>
+    <ul id="packs"></ul>
+    <p id="room"></p>
+  </section>
+  <section id="mine" hidden>
+    <h2>Your changes</h2>
+    <p id="count"></p>
+    <button id="save" class="quiet">Save a copy</button>
+  </section>
+</div>
+<p id="problem" role="alert"></p>
+</main>
+<script src="store.js"></script><script src="library.js"></script>
+</body></html>
