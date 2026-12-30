@@ -1,0 +1,10 @@
+/* Only on the phone: room for the notch and the home bar, and no page behind the page. */
+html { height: 100%; background: #050706; overscroll-behavior: none; }
+body { height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: #050706; -webkit-text-size-adjust: 100%; -webkit-touch-callout: none; }
+.top { justify-content: space-between; padding: 0 8px; background: none; border: 0; }
+.top a { display: flex; align-items: center; min-height: 44px; padding: 0 10px; color: #c3ccc5; text-decoration: none; font-family: var(--book); font-size: 17px; }
+input:not([type=range]), textarea, select { font-size: 16px; }
+.dialog { max-height: min(90vh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px)); }
+.dialog > header { position: sticky; top: -20px; z-index: 1; margin: -20px -20px 14px; padding: 14px 20px; background: var(--panel); } .dialog > header button { min-height: 44px; }
+#toast { bottom: calc(28px + env(safe-area-inset-bottom)); }
+#cover .row ~ .soft { display: none; } /* how much art is still to make is for the computer */

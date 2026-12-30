@@ -2,12 +2,12 @@
 // this app's own few files when the phone is online and a newer version is out.
 importScripts('store.js');
 const BASE = new URL('./', location).pathname; // the app can sit in a folder of its address
-const SHELL = 'shell-8';
+const SHELL = 'shell-9';
 const CHOICES = 'choices';
-const FILES = ['', 'store.js', 'importer.js', 'library.js', 'library.css', 'bible-shim.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'].map(f => BASE + f);
+const FILES = ['', 'store.js', 'importer.js', 'library.js', 'library.css', 'bible-shim.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'novel/', 'novel/style.css', 'novel/phone.css', 'novel/js/player.js'].map(f => BASE + f);
 // The bible's page may use only what is on the phone, whatever it asks for.
 const ONLY_HERE = "default-src 'self' blob: data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'";
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', woff2: 'font/woff2' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', woff2: 'font/woff2' };
 
 addEventListener('install', e => e.waitUntil((async () => {
   await (await caches.open(SHELL)).addAll(FILES.map(f => new Request(f, { cache: 'reload' })));
@@ -32,14 +32,17 @@ addEventListener('message', e => {
 });
 const load = () => library ||= (async () => {
   const packs = (await Store.all('packs')).sort((a, b) => a.made < b.made ? -1 : 1);
-  const l = { ids: {}, keys: {}, anime: {}, small: new Set(), full: new Map(), thumb: new Map(), text: null, open: new Map() };
+  const l = { ids: {}, keys: {}, anime: {}, small: new Set(), full: new Map(), thumb: new Map(), text: null, open: new Map(), stories: new Map(), media: new Map(), fonts: new Map() };
   const names = p => { if (p) { Object.assign(l.ids, p.ids); Object.assign(l.keys, p.keys); Object.assign(l.anime, p.anime); (p.small || []).forEach(i => l.small.add(i)); } };
   for (const pack of packs) {
     names(pack.pictures);
     if (pack.text) l.text = pack;
     for (const name in pack.files) {
       const [, where, id] = /^(pictures|small)\/([^/.]+)\.\w+$/.exec(name) || [];
-      if (id) l[where === 'small' ? 'thumb' : 'full'].set(id, [pack, name]);
+      if (id) { l[where === 'small' ? 'thumb' : 'full'].set(id, [pack, name]); continue; }
+      const [, story, file] = /^starter\/([^/]+)\/(?:story\.json|media\/([^/]+))$/.exec(name) || [];
+      if (story) { if (file) l.media.set(`${story}/${file}`, [pack, name]); else l.stories.set(story, [pack, name]); } // the newest story counts, media add up
+      if (name.startsWith('novel/fonts/')) l.fonts.set(name.slice(12), [pack, name]);
     }
   }
   // The newest text knows best what each picture is called.
@@ -80,6 +83,39 @@ function fonts(l, url) {
   return reply(out, 'x.css');
 }
 
+// ---- the novel ----
+
+/** A picture, clip or sound of the novel. Safari asks for films in parts, so a part is all that is read then. */
+async function media(l, [pack, name], request) {
+  const [offset, size, method] = pack.files[name], part = method === 0 && /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('Range') || '');
+  const headers = { 'Content-Type': TYPES[name.split('.').pop()] || 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Cache-Control': 'max-age=31536000' }; // a name never gets another content
+  if (!part || (!part[1] && !part[2])) { const whole = await read(l, pack, name); return new Response(whole, { headers: { ...headers, 'Content-Length': String(whole.byteLength) } }); }
+  const from = part[1] ? Number(part[1]) : Math.max(0, size - Number(part[2])), to = part[1] && part[2] ? Math.min(size, Number(part[2]) + 1) : size;
+  if (from >= to) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+  if (!l.open.has(pack.file)) l.open.set(pack.file, Store.reader(pack));
+  try { return new Response(await (await l.open.get(pack.file)).slice(offset + from, offset + to), { status: 206, headers: { ...headers, 'Content-Range': `bytes ${from}-${to - 1}/${size}` } }); }
+  catch (error) { l.open.delete(pack.file); throw error; }
+}
+const story = async (l, id) => JSON.parse(new TextDecoder().decode(await read(l, ...l.stories.get(id))));
+
+async function novel(name, request) {
+  const l = await load(), [where, ...rest] = name.split('/'), file = rest.join('/');
+  if (where === 'media' && l.media.has(file)) return media(l, l.media.get(file), request);
+  if (where === 'fonts' && l.fonts.has(file)) return media(l, l.fonts.get(file), request);
+  if (name === 'data/stories.json') return reply(JSON.stringify(await Promise.all([...l.stories.keys()].map(async id => ({ id, title: (await story(l, id)).title })))), name);
+  if (name === 'data/missing.json') { // how many files the stories name that no pack here has
+    let missing = 0;
+    for (const id of l.stories.keys()) {
+      const named = new Set(), walk = o => { if (o && typeof o === 'object') { if (typeof o.file === 'string') named.add(o.file); Object.values(o).forEach(walk); } };
+      walk(await story(l, id));
+      for (const f of named) if (!l.media.has(`${id}/${f}`)) missing++;
+    }
+    return reply(JSON.stringify({ stories: l.stories.size, missing }), name);
+  }
+  if (where === 'data' && l.stories.has(file.replace(/\.json$/, ''))) return reply(await read(l, ...l.stories.get(file.replace(/\.json$/, ''))), name);
+  return new Response('Not here', { status: 404 });
+}
+
 async function bible(name, url, request) {
   const l = await load();
   if (!l.text) return Response.redirect(BASE, 302);
@@ -108,6 +144,8 @@ addEventListener('fetch', e => {
   const fail = error => new Response(`This couldn't be read from the phone: ${error.message}`, { status: 500 });
   if (path === '/bible') return e.respondWith(Response.redirect(`${BASE}bible/`, 302));
   if (path.startsWith('/bible/')) return e.respondWith(bible(path.slice(7), url, e.request).catch(fail));
+  if (path === '/novel' || path === '/novel/index.html') return e.respondWith(Response.redirect(`${BASE}novel/`, 302));
+  if (/^\/novel\/(data|media|fonts)\//.test(path)) return e.respondWith(novel(path.slice(7), e.request).catch(fail));
   if (path.startsWith('/_blob/')) return e.respondWith(load().then(l => picture(l, path.slice(7), url.searchParams.has('small'), e.request)).catch(fail));
   e.respondWith((async () => (await caches.match(BASE + (path === '/index.html' ? '' : path.slice(1)), { cacheName: SHELL })) || fetch(e.request))());
 });

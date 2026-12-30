@@ -7,12 +7,14 @@ const problem = error => { $('#problem').textContent = error ? error.message || 
 async function show() {
   const packs = (await Store.all('packs')).sort((a, b) => b.text - a.text || a.title.localeCompare(b.title, undefined, { numeric: true }));
   const text = packs.some(p => p.text);
-  $('#open').hidden = !text; $('#empty').hidden = packs.length > 0; $('#have').hidden = !packs.length;
-  if (packs.length && !text) { $('#empty').hidden = false; $('#empty').textContent = 'The pictures are here. Add the text pack to open the story bible.'; }
+  const novel = packs.some(p => Object.keys(p.files).some(f => /^starter\/[^/]+\/story\.json$/.test(f)));
+  $('#open').hidden = !text; $('#read').hidden = !novel; $('#lacks').hidden = true; $('#empty').hidden = packs.length > 0; $('#have').hidden = !packs.length;
+  if (packs.length && !text && !novel) { $('#empty').hidden = false; $('#empty').textContent = 'The pictures are here. Add the text pack to open the story bible.'; }
   $('#packs').replaceChildren(...packs.map(p => {
     const pictures = Object.keys(p.files).filter(f => f.startsWith('pictures/')).length;
+    const media = Object.keys(p.files).filter(f => /^starter\/[^/]+\/media\//.test(f)).length;
     const li = document.createElement('li'), about = document.createElement('div'), drop = document.createElement('button');
-    about.append(...line(p.title, [p.text && 'Text', pictures && `${pictures.toLocaleString()} pictures`, size(p.size)].filter(Boolean).join(', ')).childNodes);
+    about.append(...line(p.title, [p.text && 'Text', pictures && `${pictures.toLocaleString()} pictures`, media && `${media.toLocaleString()} pictures, clips and sounds of the novel`, size(p.size)].filter(Boolean).join(', ')).childNodes);
     drop.className = 'quiet'; drop.textContent = 'Remove'; drop.setAttribute('aria-label', `Remove ${p.title}`);
     // Two taps, because a pack can take minutes to copy again.
     drop.onclick = async () => {
@@ -21,6 +23,9 @@ async function show() {
     };
     li.append(about, drop); return li;
   }));
+  if (novel) fetch('novel/data/missing.json').then(r => r.json()).then(({ missing }) => {
+    $('#lacks').hidden = !missing; $('#lacks').textContent = `${missing.toLocaleString()} pictures, clips and sounds of the novel are in packs that aren’t on this phone yet.`;
+  }).catch(() => {});
   const [room, kept] = await Promise.all([navigator.storage.estimate?.().catch(() => null), navigator.storage.persisted?.().catch(() => false)]);
   $('#room').textContent = `${size(packs.reduce((n, p) => n + p.size, 0))} of packs.` + (room?.quota ? ` The phone allows this app up to ${size(room.quota)}.` : '') + (kept ? ' iOS has marked these files to be kept.' : '');
   const edits = Object.keys(await Store.entries('edits')).length, own = Object.keys(await Store.entries('own')).length;

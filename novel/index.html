@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Novel</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob: data:; style-src 'self' 'unsafe-inline'">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#050706">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="phone.css">
+<script type="module" src="js/player.js"></script>
+</head><body>
+<header class="top"><a href="../">Packs</a><a href="../bible/">Story bible</a></header>
+<main><section id="play" role="tabpanel" aria-labelledby="tab-play"><div id="cover"></div><div id="player" hidden></div></section></main>
+<div hidden>
+  <button role="tab" id="tab-play" aria-controls="play"></button>
+  <select id="stories"></select><select id="paths"></select><span id="state"></span><button id="more"></button>
+  <section id="write"></section><section id="art"></section>
+</div>
+<div id="toast" role="status"></div>
+</body></html>
