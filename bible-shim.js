@@ -101,4 +101,50 @@
     document.head.append(style);
     document.querySelector('header')?.prepend(back);
   });
+
+  // ---- Painted or Anime ----
+  // The button stands beside "Aa" on a wide screen and in the "Aa" window everywhere. It is there once a pack brings anime
+  // pictures. A picture without an anime version stays painted. The page keeps its place when it loads again.
+  const KEY = 'avalor.pictures';
+  const art = () => localStorage.getItem(KEY) === 'painted' ? 'painted' : 'anime';
+  // The service worker answers for the pictures, so it has to know before the page loads again.
+  const use = value => new Promise(done => {
+    const line = new MessageChannel();
+    line.port1.onmessage = done; setTimeout(done, 2000);
+    navigator.serviceWorker.controller?.postMessage({ pictures: value }, [line.port2]);
+  });
+  addEventListener('DOMContentLoaded', async () => {
+    const { count } = await fetch('anime.json').then(r => r.json()).catch(() => ({}));
+    if (!count) return;
+    const style = document.createElement('style');
+    style.textContent = `
+      .pics{display:inline-flex;gap:0;border:1px solid currentColor;border-radius:8px;overflow:hidden;flex:none}
+      .pics button{min-height:36px;padding:0 12px;margin:0;border:0!important;border-radius:0!important;background:none;color:inherit;font:inherit;cursor:pointer;opacity:.75}
+      .pics button[aria-pressed=true]{background:color-mix(in srgb,currentColor 18%,transparent);opacity:1;font-weight:700}
+      header .pics{font-size:14px} #looks .pics{margin:4px 0 2px} #looks .pics button{min-height:44px;padding:0 20px}
+      @media(max-width:1100px){header .pics{display:none}}`;
+    document.head.append(style);
+    const pair = () => {
+      const box = Object.assign(document.createElement('div'), { className: 'pics' });
+      box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Pictures');
+      for (const [value, label] of [['anime', 'Anime'], ['painted', 'Painted']]) {
+        const b = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
+        b.setAttribute('aria-pressed', String(art() === value));
+        b.onclick = async e => { e.stopPropagation(); if (art() === value) return; localStorage.setItem(KEY, value); await use(value); location.reload(); };
+        box.append(b);
+      }
+      return box;
+    };
+    document.querySelector('#look')?.before(pair());
+    const looks = document.querySelector('#looks');
+    const fill = () => {
+      if (!looks.firstChild || looks.querySelector('.picset')) return;
+      const part = Object.assign(document.createElement('section'), { className: 'picset' });
+      const title = Object.assign(document.createElement('h3'), { textContent: 'Pictures' });
+      const note = Object.assign(document.createElement('p'), { className: 'meta', textContent: `${count} pictures have an anime version so far. The others stay painted.` });
+      part.append(title, pair(), note);
+      (looks.querySelector('.lh') || looks.firstChild).after(part);
+    };
+    if (looks) { new MutationObserver(fill).observe(looks, { childList: true }); fill(); }
+  });
 })();

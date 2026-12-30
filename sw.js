@@ -2,7 +2,8 @@
 // this app's own few files when the phone is online and a newer version is out.
 importScripts('store.js');
 const BASE = new URL('./', location).pathname; // the app can sit in a folder of its address
-const SHELL = 'shell-7';
+const SHELL = 'shell-8';
+const CHOICES = 'choices';
 const FILES = ['', 'store.js', 'importer.js', 'library.js', 'library.css', 'bible-shim.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'].map(f => BASE + f);
 // The bible's page may use only what is on the phone, whatever it asks for.
 const ONLY_HERE = "default-src 'self' blob: data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'";
@@ -13,17 +14,26 @@ addEventListener('install', e => e.waitUntil((async () => {
   await skipWaiting();
 })()));
 addEventListener('activate', e => e.waitUntil((async () => {
-  for (const name of await caches.keys()) if (name !== SHELL) await caches.delete(name);
+  for (const name of await caches.keys()) if (name !== SHELL && name !== CHOICES) await caches.delete(name);
   await clients.claim();
 })()));
 
 // ---- where everything is. Read again after the packs change ----
 let library;
-addEventListener('message', e => { if (e.data === 'packs changed') library = null; });
+// Painted or anime, chosen on the bible's page. Kept outside the packs, so it stays when they change.
+let pictures;
+const chosen = () => pictures ||= caches.open(CHOICES).then(c => c.match(BASE + 'pictures')).then(r => r ? r.text() : 'anime').catch(() => 'anime');
+addEventListener('message', e => {
+  if (e.data === 'packs changed') library = null;
+  if (e.data?.pictures) e.waitUntil((async () => {
+    pictures = Promise.resolve(e.data.pictures);
+    try { await (await caches.open(CHOICES)).put(BASE + 'pictures', new Response(e.data.pictures)); } finally { e.ports[0]?.postMessage('done'); }
+  })());
+});
 const load = () => library ||= (async () => {
   const packs = (await Store.all('packs')).sort((a, b) => a.made < b.made ? -1 : 1);
-  const l = { ids: {}, keys: {}, small: new Set(), full: new Map(), thumb: new Map(), text: null, open: new Map() };
-  const names = p => { if (p) { Object.assign(l.ids, p.ids); Object.assign(l.keys, p.keys); (p.small || []).forEach(i => l.small.add(i)); } };
+  const l = { ids: {}, keys: {}, anime: {}, small: new Set(), full: new Map(), thumb: new Map(), text: null, open: new Map() };
+  const names = p => { if (p) { Object.assign(l.ids, p.ids); Object.assign(l.keys, p.keys); Object.assign(l.anime, p.anime); (p.small || []).forEach(i => l.small.add(i)); } };
   for (const pack of packs) {
     names(pack.pictures);
     if (pack.text) l.text = pack;
@@ -47,10 +57,13 @@ const missing = request => request.destination === 'image'
   ? reply('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220"><rect width="320" height="220" fill="#23424f"/><text x="160" y="106" fill="#cfe3e2" font-family="sans-serif" font-size="17" text-anchor="middle">This picture\'s pack</text><text x="160" y="130" fill="#cfe3e2" font-family="sans-serif" font-size="17" text-anchor="middle">isn\'t on this phone yet</text></svg>', 'x.svg')
   : new Response('Not here', { status: 404 });
 
+/** The anime version of a picture, when anime is chosen and a pack here has one. */
+const inAnime = async (l, id) => { const other = l.anime[l.ids[id] || id]; return other && l.full.has(other) && await chosen() === 'anime' ? other : null; };
+
 async function picture(l, id, small, request) {
   const own = /^[0-9a-f]{32}$/.test(id || '') && !l.ids[id] && await Store.get('own', id);
   if (own) return new Response(own.data, { headers: { 'Content-Type': own.type, 'X-Content-Type-Options': 'nosniff' } });
-  const best = l.ids[id] || id, wantSmall = small || l.small.has(id);
+  const best = await inAnime(l, id) || l.ids[id] || id, wantSmall = small || l.small.has(id);
   const [pack, name] = (wantSmall && l.thumb.get(best)) || l.full.get(best) || l.thumb.get(best) || [];
   return pack ? reply(await read(l, pack, name), name) : missing(request);
 }
@@ -79,9 +92,11 @@ async function bible(name, url, request) {
   }
   if (name === 'app.js') return reply((await text('bible/app.js')).replaceAll('href="/_blob/', `href="${BASE}_blob/`).replaceAll('https://fonts.googleapis.com/css2?', `${BASE}bible/fonts.css?`), name);
   if (name === 'fonts.css') return fonts(l, url);
+  if (name === 'anime.json') return reply(JSON.stringify({ count: Object.values(l.anime).filter(id => l.full.has(id)).length }), name);
+  const [, thumb, key] = /^img\/(t\/)?(.+)\.\w+$/.exec(name) || [];
+  if (key && await inAnime(l, l.keys[key])) return picture(l, l.keys[key], !!thumb, request);
   const file = name.startsWith('fonts/') ? name : `bible/${name}`;
   if (l.text.files[file]) return reply(await read(l, l.text, file), name);
-  const [, thumb, key] = /^img\/(t\/)?(.+)\.\w+$/.exec(name) || [];
   return key ? picture(l, l.keys[key], !!thumb, request) : new Response('Not here', { status: 404 });
 }
 
