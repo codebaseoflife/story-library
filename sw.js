@@ -2,7 +2,7 @@
 // this app's own few files when the phone is online and a newer version is out.
 importScripts('store.js');
 const BASE = new URL('./', location).pathname; // the app can sit in a folder of its address
-const SHELL = 'shell-12';
+const SHELL = 'shell-13';
 const CHOICES = 'choices';
 const FILES = ['', 'store.js', 'importer.js', 'library.js', 'library.css', 'bible-shim.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png', 'novel/', 'novel/style.css', 'novel/phone.css', 'novel/js/player.js'].map(f => BASE + f);
 // The bible's page may use only what is on the phone, whatever it asks for.
